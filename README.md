@@ -1,6 +1,6 @@
 # Real-Time Cryptocurrency Market Telemetry & Pipeline Health Analytics
 
-An end-to-end data engineering and analytics pipeline that ingests live cryptocurrency market data from the Binance public REST API into PostgreSQL 17, transforms raw payloads into a fact constellation (galaxy schema), validates data integrity through automated SQL data quality assertions, and feeds a multi-page Power BI reporting dashboard.
+An end-to-end data engineering and analytics pipeline that ingests live cryptocurrency market data from the Binance public REST API into PostgreSQL 17, transforms raw payloads into a fact constellation (galaxy schema), validates data integrity through automated SQL data quality assertions, and feeds a multi-page Power BI reporting dashboard orchestrated via Apache Airflow in Docker.
 
 ---
 
@@ -8,21 +8,19 @@ An end-to-end data engineering and analytics pipeline that ingests live cryptocu
 
 - **Programming Language:** Python 3.12 (`requests`, `psycopg2-binary`)
 - **Database & Warehousing:** PostgreSQL 17 (`staging` database, `main` fact constellation / galaxy schema)
+- **Containerization & Orchestration:** Docker (WSL2) and Apache Airflow (`binance_ingest_dag` at `*/2 * * * *`, `binance_transform_dq_reports_dag` at `*/10 * * * *`), plus `pipeline_runner.py`
 - **Database Administration:** DBeaver
-- **Business Intelligence & Visualization:** Power BI Desktop (DAX measures and multi-page reporting)
-- **Orchestration (Local Runner):** Custom Python pipeline orchestrator (`pipeline_runner.py`)
+- **Business Intelligence & Visualization:** Power BI Desktop (DAX measures, star/galaxy relationships, and multi-page reporting)
 - **Version Control:** Git and GitHub
-
-*(Note: Containerization with Docker and scheduled orchestration with Apache Airflow are planned as the next phase of this repository.)*
 
 ---
 
 ## How Data Is Fetched & Processed
 
-The pipeline runs as a four-stage sequential workflow controlled by `pipeline_runner.py`:
+The pipeline combines scheduled ingestion and transformation DAGs in Apache Airflow with sequential SQL/Python execution:
 
-### 1. API Ingestion (`binance_ingest.py`)
-- Connects to the Binance Spot REST API across 10 USDT trading pairs: `BTCUSDT`, `ETHUSDT`, `BNBUSDT`, `SOLUSDT`, `XRPUSDT`, `ADAUSDT`, `DOGEUSDT`, `AVAXUSDT`, `DOTUSDT`, and `LINKUSDT`.
+### 1. API Ingestion (`binance_ingest.py` / `binance_ingest_dag`)
+- Runs on a `*/2 * * * *` schedule in Airflow, connecting to the Binance Spot REST API across 10 USDT trading pairs: `BTCUSDT`, `ETHUSDT`, `BNBUSDT`, `SOLUSDT`, `XRPUSDT`, `ADAUSDT`, `DOGEUSDT`, `AVAXUSDT`, `DOTUSDT`, and `LINKUSDT`.
 - Pulls four market data feeds per symbol on each cycle:
   - **24-Hour Ticker Statistics:** Rolling 24-hour price change, high, low, and volume metrics.
   - **1-Minute Klines (Candlesticks):** Up to 1,000 closed 1-minute OHLCV candles per run.
@@ -39,16 +37,16 @@ The pipeline runs as a four-stage sequential workflow controlled by `pipeline_ru
   - `fact_ticker_snapshot` (24-hour rolling market summaries)
 
 ### 3. Automated Data Quality Checks (`sql/dq_checks.sql`)
-- Runs five SQL assertions after transformation and halts the pipeline immediately if any check returns failing rows:
+- Runs five SQL assertions after transformation and logs/halts on failing conditions:
   1. Row count verification across all dimension and fact tables.
   2. Null and primary key integrity checks.
   3. Price and volume sanity checks.
   4. Duplicate record detection.
   5. Candle freshness check comparing the latest `open_time` in `main.fact_candle_1m` against current UTC time (`<= 15` minutes threshold).
 
-### 4. Reporting Layer & Power BI Refresh (`sql/refresh_reports.sql`)
-- Refreshes analytical reporting views and summary tables once all five data quality checks pass.
-- Power BI Desktop connects directly to PostgreSQL 17 to update five report pages: **Market Overview**, **Momentum and Volatility**, **Order Flow and Liquidity**, **Pipeline Health**, and **Symbol Detail**.
+### 4. Reporting Layer & Power BI Refresh (`sql/refresh_reports.sql` / `binance_transform_dq_reports_dag`)
+- Scheduled every 10 minutes (`*/10 * * * *`) in Airflow to transform staging data, run DQ assertions, log alerts to `main.pipeline_alerts`, and refresh analytical reporting tables (`rpt_q01`–`rpt_q10`).
+- Power BI Desktop (`crypto_pipeline_dashboard.pbix`) connects to PostgreSQL 17 (`main` schema) across five report pages: **Market Overview**, **Momentum and Volatility**, **Order Flow and Liquidity**, **Pipeline Health**, and **Symbol Detail**, with cross-filter direction on `main rpt_q08` set to **Single** to prevent cyclic reference errors.
 
 ---
 
@@ -56,13 +54,18 @@ The pipeline runs as a four-stage sequential workflow controlled by `pipeline_ru
 
 ```text
 binance-realtime-data-pipeline/
-├── binance_ingest.py          # Binance REST API ingestion script
-├── db.py                      # PostgreSQL connection configuration
-├── pipeline_runner.py         # End-to-end sequential pipeline runner
+├── dags/
+│   ├── binance_ingest_dag.py
+│   └── binance_transform_dq_reports_dag.py
 ├── sql/
-│   ├── transform.sql          # Staging-to-galaxy-schema SQL transformations
-│   ├── dq_checks.sql          # Automated SQL data quality assertions
-│   └── refresh_reports.sql    # Reporting view and summary refreshes
-├── screenshot/                # Power BI dashboard page exports
-├── .gitignore                 # Excludes local dumps, logs, cache, and .pbix binaries
-└── README.md                  # Project documentation
+│   ├── transform.sql
+│   ├── dq_checks.sql
+│   └── refresh_reports.sql
+├── screenshot/
+├── binance_ingest.py
+├── db.py
+├── pipeline_runner.py
+├── docker-compose.yml
+├── crypto_pipeline_dashboard.pbix
+├── .gitignore
+└── README.md
