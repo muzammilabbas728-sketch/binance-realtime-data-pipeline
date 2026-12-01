@@ -1,0 +1,236 @@
+{
+  "title": "Real-Time Crypto Telemetry (Auto-Refresh)",
+  "uid": "crypto-live-telemetry",
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "symbol",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "binance-pg" },
+        "query": "SELECT DISTINCT symbol FROM main.dim_symbol WHERE is_active IS DISTINCT FROM false ORDER BY symbol;",
+        "current": { "text": "BTCUSDT", "value": "BTCUSDT" },
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Price vs. Rolling VWAP (5m & 60m) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT candle_time AS \"time\", last_price AS \"Last Price\", vwap_5m AS \"VWAP (5m)\", vwap_60m AS \"VWAP (60m)\" FROM main.rpt_q01 WHERE symbol = '$symbol' AND $__timeFilter(candle_time) ORDER BY candle_time;",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "axisPlacement": "auto" }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Last Price" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#F8FAFC" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "VWAP (5m)" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#00E5FF" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "VWAP (60m)" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#FF8A3D" } }]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "% Diff vs. VWAP (5m & 60m) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT candle_time AS \"time\", pct_diff_vs_vwap_5m AS \"% Diff vs VWAP 5m\", pct_diff_vs_vwap_60m AS \"% Diff vs VWAP 60m\" FROM main.rpt_q01 WHERE symbol = '$symbol' AND $__timeFilter(candle_time) ORDER BY candle_time;",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "percent" }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Drawdown Over Time (%) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT candle_time AS \"time\", drawdown_pct AS \"Drawdown (%)\", max_drawdown_pct_24h AS \"24h Max Drawdown (%)\" FROM main.rpt_q09 WHERE symbol = '$symbol' AND $__timeFilter(candle_time) ORDER BY candle_time;",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": { "fillOpacity": 20 }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Drawdown (%)" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#FF4D6D" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "24h Max Drawdown (%)" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#FBBF24" } }]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "24h Price vs. Running High - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT candle_time AS \"time\", close_price AS \"Close Price\", running_peak_price_24h AS \"24h Running Peak\" FROM main.rpt_q09 WHERE symbol = '$symbol' AND $__timeFilter(candle_time) ORDER BY candle_time;",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Close Price" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#2DD4BF" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "24h Running Peak" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#FBBF24" } }]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Rolling Returns (15m, 1h & 24h %) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT candle_time AS \"time\", pct_change_15m AS \"15m Return (%)\", pct_change_1h AS \"1h Return (%)\", pct_change_24h AS \"24h Return (%)\" FROM main.rpt_q02 WHERE symbol = '$symbol' AND $__timeFilter(candle_time) ORDER BY candle_time;",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "percent" }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Order Flow: Buy/Sell Volume & Cumulative Delta (2h) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT minute_bucket AS \"time\", taker_buy_volume AS \"Taker Buy Vol\", taker_sell_volume AS \"Taker Sell Vol\", cumulative_delta_2h AS \"Cumulative Delta (2h)\" FROM main.rpt_q06 WHERE symbol = '$symbol' AND $__timeFilter(minute_bucket) ORDER BY minute_bucket;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Volume Z-Score vs. Next-5m Price Move (%) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "time_series",
+          "rawSql": "SELECT spike_time AS \"time\", volume_z_score AS \"Volume Z-Score\", pct_move_next_5m AS \"Next 5m Move (%)\" FROM main.rpt_q05 WHERE symbol = '$symbol' AND $__timeFilter(spike_time) ORDER BY spike_time;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Correlation with BTC (Current vs. Previous 6h) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT symbol AS \"Symbol\", corr_with_btc_6h AS \"Current Corr (6h)\", prev_corr_with_btc_6h AS \"Previous Corr (6h)\" FROM main.rpt_q07 WHERE symbol = '$symbol' ORDER BY refreshed_at DESC LIMIT 1;",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Symbol",
+        "showValue": "always"
+      },
+      "fieldConfig": {
+        "defaults": { "min": -1, "max": 1 }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Volatility Regime & Spread Summary - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT regime AS \"Regime\", minutes_in_regime AS \"Minutes\", ROUND(pct_time_in_regime::numeric, 2) AS \"% Time\", ROUND(latest_rolling_vol_30m::numeric, 4) AS \"Vol 30m\" FROM main.rpt_q03 WHERE symbol = '$symbol' ORDER BY pct_time_in_regime DESC;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Liquidity & Bid-Ask Spread (1h) - $symbol",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT symbol AS \"Symbol\", liquidity_rank AS \"Rank\", ROUND(avg_spread_bps_1h::numeric, 4) AS \"Avg Spread (bps)\", ROUND(p95_spread_bps_1h::numeric, 4) AS \"P95 Spread (bps)\", quote_count_1h AS \"Quotes (1h)\" FROM main.rpt_q08 WHERE symbol = '$symbol' ORDER BY refreshed_at DESC LIMIT 1;",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "ETL Pipeline Health & Data Quality Summary - $symbol",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 40 },
+      "datasource": { "type": "postgres", "uid": "binance-pg" },
+      "targets": [
+        {
+          "format": "table",
+          "rawSql": "SELECT source_table AS \"Source Table\", symbol AS \"Symbol\", health_status AS \"Status\", staging_rows_total AS \"Staging Rows\", main_rows_total AS \"Main Rows\", latest_batch_rows AS \"Batch Rows\", duplicate_rows_in_staging AS \"Duplicates\", missing_candles_24h AS \"Missing (24h)\", ROUND(minutes_since_last_update::numeric, 2) AS \"Lag (Mins)\", latest_data_timestamp AS \"Latest Data Time\" FROM main.rpt_q10 WHERE symbol = '$symbol' ORDER BY source_table;",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39
+}
