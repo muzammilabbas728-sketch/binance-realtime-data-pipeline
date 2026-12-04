@@ -244,24 +244,6 @@ ORDER BY r.candle_time DESC, r.rank_1h ASC NULLS LAST, r.symbol;
 
 COMMIT;
 
--- ----------------------------------------------------------------------------
--- Report Q03: Rolling 30m Volatility Regimes (Last 6h)
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS main.rpt_q03 (
-    symbol_id              INTEGER NOT NULL,
-    symbol                 VARCHAR(32) NOT NULL,
-    regime                 VARCHAR(16) NOT NULL,
-    minutes_in_regime      INTEGER NOT NULL,
-    pct_time_in_regime     DOUBLE PRECISION,
-    avg_rolling_vol_30m    DOUBLE PRECISION,
-    latest_rolling_vol_30m DOUBLE PRECISION,
-    p33_cutoff             DOUBLE PRECISION,
-    p67_cutoff             DOUBLE PRECISION,
-    window_start           TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-    window_end             TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-    refreshed_at           TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 BEGIN;
 
 DELETE FROM main.rpt_q03;
@@ -284,7 +266,7 @@ WITH max_ts AS (
     SELECT MAX(open_time) AS latest_time
     FROM main.fact_candle_1m
 ),
-rolling_vol AS (
+all_rolling_vol AS (
     SELECT
         c.symbol_id,
         d.symbol,
@@ -299,16 +281,22 @@ rolling_vol AS (
     JOIN main.dim_symbol AS d
         ON d.symbol_id = c.symbol_id
     CROSS JOIN max_ts AS m
-    WHERE c.open_time >= m.latest_time - INTERVAL '6 hours'
+    WHERE c.open_time >= m.latest_time - INTERVAL '7 days'
 ),
 cutoffs AS (
     SELECT
         symbol_id,
         PERCENTILE_CONT(0.33) WITHIN GROUP (ORDER BY rolling_vol_30m) AS p33_cutoff,
         PERCENTILE_CONT(0.67) WITHIN GROUP (ORDER BY rolling_vol_30m) AS p67_cutoff
-    FROM rolling_vol
+    FROM all_rolling_vol
     WHERE rolling_vol_30m IS NOT NULL
     GROUP BY symbol_id
+),
+recent_6h AS (
+    SELECT *
+    FROM all_rolling_vol
+    WHERE candle_time > latest_time - INTERVAL '6 hours'
+      AND rolling_vol_30m IS NOT NULL
 ),
 classified AS (
     SELECT
@@ -324,10 +312,9 @@ classified AS (
             WHEN r.rolling_vol_30m <= ct.p67_cutoff THEN 'Medium'
             ELSE 'High'
         END AS regime
-    FROM rolling_vol AS r
+    FROM recent_6h AS r
     JOIN cutoffs AS ct
         ON ct.symbol_id = r.symbol_id
-    WHERE r.rolling_vol_30m IS NOT NULL
 ),
 latest_vol_per_symbol AS (
     SELECT DISTINCT ON (symbol_id)
@@ -356,24 +343,41 @@ regime_counts AS (
         cl.symbol,
         cl.regime,
         lv.latest_rolling_vol_30m
+),
+all_regimes AS (
+    SELECT unnest(ARRAY['High', 'Medium', 'Low']) AS regime
+),
+symbol_meta AS (
+    SELECT DISTINCT
+        symbol_id,
+        symbol,
+        latest_rolling_vol_30m,
+        p33_cutoff,
+        p67_cutoff,
+        window_start,
+        window_end
+    FROM regime_counts
 )
 SELECT
-    symbol_id,
-    symbol,
-    regime,
-    minutes_in_regime,
-    (minutes_in_regime::DOUBLE PRECISION / NULLIF(SUM(minutes_in_regime) OVER (PARTITION BY symbol_id), 0)) * 100.0 AS pct_time_in_regime,
-    avg_rolling_vol_30m,
-    latest_rolling_vol_30m,
-    p33_cutoff,
-    p67_cutoff,
-    window_start::TIMESTAMP WITHOUT TIME ZONE,
-    window_end::TIMESTAMP WITHOUT TIME ZONE,
+    sm.symbol_id,
+    sm.symbol,
+    ar.regime,
+    COALESCE(rc.minutes_in_regime, 0) AS minutes_in_regime,
+    (COALESCE(rc.minutes_in_regime, 0)::DOUBLE PRECISION / NULLIF(SUM(COALESCE(rc.minutes_in_regime, 0)) OVER (PARTITION BY sm.symbol_id), 0)) * 100.0 AS pct_time_in_regime,
+    COALESCE(rc.avg_rolling_vol_30m, 0.0) AS avg_rolling_vol_30m,
+    sm.latest_rolling_vol_30m,
+    sm.p33_cutoff,
+    sm.p67_cutoff,
+    sm.window_start::TIMESTAMP WITHOUT TIME ZONE,
+    sm.window_end::TIMESTAMP WITHOUT TIME ZONE,
     CURRENT_TIMESTAMP::TIMESTAMP WITHOUT TIME ZONE AS refreshed_at
-FROM regime_counts;
+FROM symbol_meta AS sm
+CROSS JOIN all_regimes AS ar
+LEFT JOIN regime_counts AS rc
+    ON rc.symbol_id = sm.symbol_id
+   AND rc.regime = ar.regime;
 
 COMMIT;
-
 
 -- ----------------------------------------------------------------------------
 -- Report Q04: SMA 5 / SMA 20 Crossovers (Last 24h)

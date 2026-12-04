@@ -198,7 +198,7 @@
       "targets": [
         {
           "format": "table",
-          "rawSql": "SELECT regime AS \"Regime\", minutes_in_regime AS \"Minutes\", ROUND(pct_time_in_regime::numeric, 2) AS \"% Time\", ROUND(latest_rolling_vol_30m::numeric, 4) AS \"Vol 30m\" FROM main.rpt_q03 WHERE symbol = '$symbol' ORDER BY pct_time_in_regime DESC;",
+     "rawSql": "SELECT regime AS \"Regime\", minutes_in_regime AS \"Minutes\", ROUND(pct_time_in_regime::numeric, 2) AS \"% Time\", ROUND(avg_rolling_vol_30m::numeric, 5) AS \"Avg Vol 30m\" FROM main.rpt_q03 WHERE symbol = '$symbol' ORDER BY minutes_in_regime DESC;",
           "refId": "A"
         }
       ]
