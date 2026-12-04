@@ -3,6 +3,9 @@ services:
     image: apache/airflow:2.10.2-python3.12
     container_name: binance_airflow
     restart: unless-stopped
+    mem_limit: 1536m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
@@ -20,10 +23,9 @@ services:
     volumes:
       - ./dags:/opt/airflow/dags
       - .:/opt/project
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     command: >
-      bash -c "airflow db migrate &&
+      bash -c "PGPASSWORD=HUNZA728 psql -h host.docker.internal -U postgres -d postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'airflow_db'\" | grep -q 1 || PGPASSWORD=HUNZA728 psql -h host.docker.internal -U postgres -d postgres -c \"CREATE DATABASE airflow_db;\" &&
+               airflow db migrate &&
                airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true &&
                airflow standalone"
 
@@ -31,6 +33,9 @@ services:
     image: grafana/grafana-oss:latest
     container_name: binance_grafana
     restart: unless-stopped
+    mem_limit: 256m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "3000:3000"
     environment:
@@ -42,8 +47,6 @@ services:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
       - ./grafana/dashboards:/var/lib/grafana/dashboards
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
 volumes:
   grafana_data:

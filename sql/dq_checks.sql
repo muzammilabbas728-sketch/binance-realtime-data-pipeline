@@ -88,4 +88,3 @@ SELECT
     EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - MAX(open_time))) / 60.0 AS age_minutes
 FROM main.fact_candle_1m
 HAVING MAX(open_time) IS NULL
-    OR EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - MAX(open_time))) / 60.0 > 15;

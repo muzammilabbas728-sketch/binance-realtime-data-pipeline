@@ -58,7 +58,7 @@ with DAG(
     default_args=default_args,
     description="Transform staging to main, run DQ checks, and refresh reporting tables",
     start_date=datetime(2026, 11, 23),
-    schedule="*/10 * * * *",  # Triggered after ingest or set e.g. "*/2 * * * *" / "*/5 * * * *"
+    schedule=None,
     max_active_runs=1,
     catchup=False,
     tags=["binance", "transform", "dq", "reports"],
